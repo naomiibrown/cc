@@ -1,0 +1,78 @@
+import pandas as pd
+import numpy as np
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import confusion_matrix, precision_score, recall_score
+import tensorflow as tf
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import Input, Dense
+from tensorflow.keras.optimizers import Adam
+import matplotlib.pyplot as plt
+
+
+df = pd.read_csv(FILE_PATH)
+X = df.drop(['Time', 'Class'], axis=1)
+y = df['Class']
+
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+INPUT_DIM = X_scaled.shape[1] # Number of features = 29 (V1 to V28 + Amount)
+
+X_normal = X_scaled[y == 0]
+X_train_normal, X_val_normal = train_test_split(
+    X_normal,
+    test_size=0.2,
+    random_state=42
+)
+
+LATENT_DIM = 14     # Bottleneck size (29 / 2)
+INTERMEDIATE_DIM = 24
+input_layer = Input(shape=(INPUT_DIM,), name='Input_Layer')
+
+encoded = Dense(INTERMEDIATE_DIM, activation='relu', name='Encoder_L1')(input_layer)
+
+latent_representation = Dense(LATENT_DIM, activation='relu', name='Latent_Representation')(encoded)
+
+autoencoder.compile(
+    optimizer=Adam(learning_rate=0.001),
+    loss='mse', # Mean Squared Error is the metric for reconstruction quality
+    metrics=['accuracy']
+)
+
+autoencoder.summary()
+
+EPOCHS = 20
+BATCH_SIZE = 128
+H_auto = autoencoder.fit(
+    X_train_normal, X_train_normal,
+    epochs=EPOCHS,
+    batch_size=BATCH_SIZE,
+    validation_data=(X_val_normal, X_val_normal),
+    shuffle=True,
+    verbose=1
+)
+reconstructions = autoencoder.predict(X_scaled)
+
+mse = np.mean(np.square(X_scaled - reconstructions), axis=1)
+error_df = pd.DataFrame({
+    'Reconstruction_Error': mse,
+    'True_Class': y
+})
+
+fraud_errors = error_df[error_df['True_Class'] == 1]
+normal_errors = error_df[error_df['True_Class'] == 0]
+
+print(fraud_errors.tail())
+print("\n")
+print(normal_errors.tail())
+
+normal_error = error_df[error_df['True_Class'] == 0].Reconstruction_Error
+THRESHOLD = np.percentile(normal_error, 95)
+predicted_anomalies = error_df['Reconstruction_Error'] > THRESHOLD
+
+print("\nConfusion Matrix")
+print(confusion_matrix(error_df['True_Class'], predicted_anomalies))
+precision = precision_score(error_df['True_Class'], predicted_anomalies, pos_label=1)
+print(f"Precision: {100*precision:.2f}%")
+recall = recall_score(error_df['True_Class'], predicted_anomalies, pos_label=1)
+print(f"Recall: {100*recall:.2f}%")

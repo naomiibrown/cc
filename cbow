@@ -1,0 +1,84 @@
+import numpy as np
+import pandas as pd
+import tensorflow as tf
+
+import re
+
+data = """The speed of transmission is an important point of difference between the two viruses. Influenza has a shorter median incubation period (the time from infection to appearance of symptoms) and a shorter serial interval (the time between successive cases) than COVID-19 virus. The serial interval for COVID-19 virus is estimated to be 5-6 days, while for influenza virus, the serial interval is 3 days. This means that influenza can spread faster than COVID-19.
+Further, transmission in the first 3-5 days of illness, or potentially pre-symptomatic transmission –transmission of the virus before the appearance of symptoms – is a major driver of transmission for influenza. In contrast, while we are learning that there are people who can shed COVID-19 virus 24-48 hours prior to symptom onset, at present, this does not appear to be a major driver of transmission.
+The reproductive number – the number of secondary infections generated from one infected individual – is understood to be between 2 and 2.5 for COVID-19 virus, higher than for influenza. However, estimates for both COVID-19 and influenza viruses are very context and time-specific, making direct comparisons more difficult."""
+data
+
+data = data.split(".")
+data
+
+clean_sen = []
+for sen in data:
+    if sen=="":
+        continue
+    sen = re.sub('[^A-Za-z0-9]+',' ',(sen))
+    sen = re.sub(r'(?:^| )\w (?:$| )',' ', sen).strip()
+    sen = sen.lower()
+    clean_sen.append(sen)
+clean_sen
+
+from tensorflow.keras.preprocessing.text import Tokenizer
+
+tokenizer = Tokenizer()
+tokenizer.fit_on_texts(clean_sen)
+seq = tokenizer.texts_to_sequences(clean_sen)
+seq
+
+index_to_word = {}
+word_to_index = {}
+
+for i,sequence in enumerate(seq):
+  word_in_sen = clean_sen[i].split()
+
+  for j,value in enumerate(sequence):
+    index_to_word[value] = word_in_sen[j]
+    word_to_index[word_in_sen[j]] = value
+
+print(index_to_word)
+print(word_to_index)
+
+vocab_size = len(tokenizer.word_index)+1
+emb_size = 10
+context_size = 2
+
+contexts = []
+targets = []
+
+for sequence in seq:
+  for i in range(context_size,len(sequence)-context_size):
+    target = sequence[i]
+    context = [sequence[i-2],sequence[i-1],sequence[i+1],sequence[i+2]]
+    contexts.append(context)
+    targets.append(target)
+
+print(contexts)
+print(targets)
+
+
+# Convert the contexts and targets to numpy arrays
+X = np.array(contexts)
+Y = np.array(targets)
+
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import Dense, Embedding , Lambda
+
+model = Sequential(
+    [Embedding(input_dim=vocab_size, output_dim=emb_size, input_length=2*context_size),
+    Lambda(lambda x: tf.reduce_mean(x, axis=1)),
+    Dense(256, activation='relu'),
+    Dense(512, activation='relu'),
+    Dense(vocab_size, activation='softmax')]
+)
+
+model.compile(optimizer='adam',loss='sparse_categorical_crossentropy',metrics=['accuracy'])
+
+history = model.fit(X, Y, epochs=80)
+
+
+import seaborn as sns
+sns.lineplot(model.history.history)
